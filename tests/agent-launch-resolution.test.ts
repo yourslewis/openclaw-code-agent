@@ -1,6 +1,6 @@
 import { beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resolveAgentLaunchRequest } from "../src/tools/agent-launch-resolution";
@@ -207,42 +207,103 @@ describe("resolveAgentLaunchRequest", () => {
   });
 
   it("allows experimental OpenCode to use its configured provider default when no model is set", () => {
-    const result = resolveAgentLaunchRequest(
-      {
-        prompt: "Use OpenCode defaults",
-        harness: "opencode",
-      },
-      { workspaceDir: "/tmp" } as any,
-      {},
-    );
+    const repoDir = mkdtempSync(join(tmpdir(), "opencode-repo-"));
+    mkdirSync(join(repoDir, ".git"));
+    try {
+      const result = resolveAgentLaunchRequest(
+        {
+          prompt: "Use OpenCode defaults",
+          harness: "opencode",
+        },
+        { workspaceDir: repoDir } as any,
+        {},
+      );
 
-    assert.equal(result.kind, "resolved");
-    if (result.kind === "resolved") {
-      assert.equal(result.resolvedModel, undefined);
+      assert.equal(result.kind, "resolved");
+      if (result.kind === "resolved") {
+        assert.equal(result.workdir, repoDir);
+        assert.equal(result.resolvedModel, undefined);
+      }
+    } finally {
+      rmSync(repoDir, { recursive: true, force: true });
+    }
+  });
+
+  it("normalizes OpenCode launches from nested folders to the git repo root", () => {
+    const repoDir = mkdtempSync(join(tmpdir(), "opencode-repo-"));
+    const nestedDir = join(repoDir, "packages", "app");
+    mkdirSync(join(repoDir, ".git"));
+    mkdirSync(nestedDir, { recursive: true });
+    try {
+      const result = resolveAgentLaunchRequest(
+        {
+          prompt: "Use OpenCode in the app package",
+          harness: "opencode",
+          workdir: nestedDir,
+        },
+        { workspaceDir: "/tmp/workspace" } as any,
+        {},
+      );
+
+      assert.equal(result.kind, "resolved");
+      if (result.kind === "resolved") {
+        assert.equal(result.workdir, repoDir);
+      }
+    } finally {
+      rmSync(repoDir, { recursive: true, force: true });
+    }
+  });
+
+  it("blocks fresh OpenCode launches without a scoped git repository", () => {
+    const workspaceDir = mkdtempSync(join(tmpdir(), "opencode-workspace-"));
+    try {
+      const result = resolveAgentLaunchRequest(
+        {
+          prompt: "Change the code",
+          harness: "opencode",
+        },
+        { workspaceDir } as any,
+        {},
+      );
+
+      assert.equal(result.kind, "blocked");
+      if (result.kind === "blocked") {
+        assert.match(result.text, /needs a scoped git repository/);
+        assert.match(result.text, /agent_launch\(workdir='\/path\/to\/repo'/);
+        assert.match(result.text, /Repo: \/path\/to\/repo/);
+      }
+    } finally {
+      rmSync(workspaceDir, { recursive: true, force: true });
     }
   });
 
   it("requires an explicit OpenCode model when an OpenCode allowlist is configured", () => {
-    setPluginConfig({
-      harnesses: {
-        opencode: {
-          allowedModels: ["anthropic/claude-sonnet-4-7"],
+    const repoDir = mkdtempSync(join(tmpdir(), "opencode-repo-"));
+    mkdirSync(join(repoDir, ".git"));
+    try {
+      setPluginConfig({
+        harnesses: {
+          opencode: {
+            allowedModels: ["anthropic/claude-sonnet-4-7"],
+          },
         },
-      },
-    });
+      });
 
-    const result = resolveAgentLaunchRequest(
-      {
-        prompt: "Use OpenCode with a restricted model set",
-        harness: "opencode",
-      },
-      { workspaceDir: "/tmp" } as any,
-      {},
-    );
+      const result = resolveAgentLaunchRequest(
+        {
+          prompt: "Use OpenCode with a restricted model set",
+          harness: "opencode",
+        },
+        { workspaceDir: repoDir } as any,
+        {},
+      );
 
-    assert.equal(result.kind, "error");
-    if (result.kind === "error") {
-      assert.match(result.text, /No default model configured for harness "opencode"/);
+      assert.equal(result.kind, "error");
+      if (result.kind === "error") {
+        assert.match(result.text, /No default model configured for harness "opencode"/);
+      }
+    } finally {
+      rmSync(repoDir, { recursive: true, force: true });
     }
   });
 

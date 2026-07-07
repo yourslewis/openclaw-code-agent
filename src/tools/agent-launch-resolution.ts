@@ -1,4 +1,5 @@
 import { existsSync } from "fs";
+import { dirname, join, resolve } from "path";
 import {
   getDefaultHarnessName,
   parseThreadIdFromSessionKey,
@@ -145,6 +146,51 @@ function routeMatchesSession(
     && normalizeThreadId(session.originThreadId) === normalizeThreadId(route.originThreadId);
 }
 
+type WorkdirResolution =
+  | { kind: "resolved"; workdir: string }
+  | { kind: "blocked"; text: string };
+
+function resolveHarnessWorkdir(options: {
+  harness: string;
+  initialWorkdir: string;
+  requestedWorkdir?: string;
+  isResume: boolean;
+}): WorkdirResolution {
+  const normalizedWorkdir = resolve(options.initialWorkdir);
+  if (options.harness !== "opencode") return { kind: "resolved", workdir: normalizedWorkdir };
+
+  const gitRoot = findGitRoot(normalizedWorkdir);
+  if (gitRoot) return { kind: "resolved", workdir: gitRoot };
+
+  if (options.isResume && !options.requestedWorkdir) {
+    return { kind: "resolved", workdir: normalizedWorkdir };
+  }
+
+  return {
+    kind: "blocked",
+    text: [
+      `OpenCode launch needs a scoped git repository before it can start.`,
+      `Resolved working directory is not inside a git repo: ${normalizedWorkdir}`,
+      ``,
+      `Pass an explicit repo with agent_launch(workdir='/path/to/repo', harness='opencode', ...)`,
+      `or put a header at the top of the prompt, for example:`,
+      `  Repo: /path/to/repo`,
+      ``,
+      `This prevents OpenCode from starting in an overly broad workspace and keeps code changes manageable.`,
+    ].join("\n"),
+  };
+}
+
+function findGitRoot(startDir: string): string | undefined {
+  let current = resolve(startDir);
+  while (true) {
+    if (existsSync(join(current, ".git"))) return current;
+    const parent = dirname(current);
+    if (parent === current) return undefined;
+    current = parent;
+  }
+}
+
 function summarizeLinkedSessions(matches: LinkedSessionMatch[]): string {
   return matches
     .slice(0, 3)
@@ -215,17 +261,27 @@ export function resolveAgentLaunchRequest(
   ctx: OpenClawPluginToolContext,
   sessionManager: SessionManagerLike,
 ): AgentLaunchResolution {
-  const workdir = params.workdir
-    || extractPromptDeclaredWorkdir(params.prompt)
+  const requestedWorkdir = params.workdir || extractPromptDeclaredWorkdir(params.prompt);
+  const initialWorkdir = requestedWorkdir
     || ctx.workspaceDir
     || pluginConfig.defaultWorkdir
     || process.cwd();
 
-  if (!existsSync(workdir)) {
-    return { kind: "error", text: `Error: Working directory does not exist: ${workdir}` };
+  if (!existsSync(initialWorkdir)) {
+    return { kind: "error", text: `Error: Working directory does not exist: ${initialWorkdir}` };
   }
 
   const harness = params.harness ?? getDefaultHarnessName();
+  const workdirResolution = resolveHarnessWorkdir({
+    harness,
+    initialWorkdir,
+    requestedWorkdir,
+    isResume: Boolean(params.resume_session_id),
+  });
+  if (workdirResolution.kind !== "resolved") {
+    return workdirResolution;
+  }
+  const workdir = workdirResolution.workdir;
   const defaultModel = resolveDefaultModelForHarness(harness);
   const rawResolvedModel = params.model ?? defaultModel;
   const canonicalResolvedModel = canonicalizeModelForHarness(harness, rawResolvedModel);
