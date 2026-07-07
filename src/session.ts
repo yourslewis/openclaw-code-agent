@@ -235,7 +235,7 @@ export class Session extends EventEmitter {
     this.requestedPermissionMode = config.requestedPermissionMode ?? this.permissionMode;
     this.planApproval = config.planApproval ?? pluginConfig.planApproval;
     this.codexApprovalPolicy = this.harness.name === "codex"
-      ? "never"
+      ? "on-request"
       : undefined;
     // Keep currentPermissionMode in sync with permissionMode for all harnesses.
     // The structured backend contract still uses plugin-owned plan state so

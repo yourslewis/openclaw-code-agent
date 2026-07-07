@@ -568,7 +568,7 @@ describe("CodexHarness App Server mapping", () => {
     assert.equal(ref?.ref.conversationId, VALID_THREAD_ID);
   });
 
-  it("passes full-permission Codex execution policy on fresh thread start", async () => {
+  it("passes safe Codex execution policy on fresh thread start", async () => {
     const client = new MockJsonRpcClient({ assistantText: "Inspecting." });
     const harness = new CodexHarness({
       createClient: () => client as any,
@@ -578,7 +578,7 @@ describe("CodexHarness App Server mapping", () => {
       prompt: "investigate",
       cwd: "/tmp",
       permissionMode: "plan",
-      codexApprovalPolicy: "never",
+      codexApprovalPolicy: "on-request",
       reasoningEffort: "xhigh",
       fastMode: true,
     }));
@@ -588,16 +588,16 @@ describe("CodexHarness App Server mapping", () => {
       cwd: "/tmp",
       reasoningEffort: "xhigh",
       service_tier: "fast",
-      approvalPolicy: "never",
-      sandbox: "danger-full-access",
+      approvalPolicy: "on-request",
+      sandbox: "workspace-write",
     });
     const turnStartRequest = client.requests.find((request) => request.method === "turn/start");
     assert.deepEqual(turnStartRequest?.params, {
       threadId: "thread-123",
       input: [{ type: "text", text: "investigate" }],
       service_tier: "fast",
-      approvalPolicy: "never",
-      sandbox: "danger-full-access",
+      approvalPolicy: "on-request",
+      sandbox: "workspace-write",
       collaborationMode: {
         mode: "plan",
         settings: {
@@ -646,7 +646,7 @@ describe("CodexHarness App Server mapping", () => {
     assert.equal(client.requests.length, 0);
   });
 
-  it("defaults fresh Codex sessions to never approval without falling back to on-request prompts", async () => {
+  it("defaults fresh Codex sessions to on-request workspace-write", async () => {
     const client = new MockJsonRpcClient({ assistantText: "Inspecting." });
     const harness = new CodexHarness({
       createClient: () => client as any,
@@ -661,8 +661,8 @@ describe("CodexHarness App Server mapping", () => {
     const startRequest = client.requests.find((request) => request.method === "thread/start" || request.method === "thread/new");
     assert.deepEqual(startRequest?.params, {
       cwd: "/tmp",
-      approvalPolicy: "never",
-      sandbox: "danger-full-access",
+      approvalPolicy: "on-request",
+      sandbox: "workspace-write",
     });
   });
 

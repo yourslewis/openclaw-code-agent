@@ -156,21 +156,25 @@ describe("codex protocol turn payloads", () => {
     assert.equal(payloads.length, 1);
   });
 
-  it("defaults Codex execution policy to never so OpenClaw plan/default sessions do not fall back to on-request", () => {
+  it("defaults Codex execution policy to on-request workspace-write for plan/default sessions", () => {
     assert.deepEqual(codexExecutionPolicyForMode("plan"), {
-      approvalPolicy: "never",
-      sandbox: "danger-full-access",
+      approvalPolicy: "on-request",
+      sandbox: "workspace-write",
     });
     assert.deepEqual(codexExecutionPolicyForMode("default"), {
-      approvalPolicy: "never",
-      sandbox: "danger-full-access",
+      approvalPolicy: "on-request",
+      sandbox: "workspace-write",
     });
   });
 
-  it("keeps bypassPermissions on the same explicit execution policy instead of relying on upstream defaults", () => {
+  it("keeps bypassPermissions inside Codex machine requirements instead of requesting danger-full-access", () => {
     assert.deepEqual(codexExecutionPolicyForMode("bypassPermissions"), {
-      approvalPolicy: "never",
-      sandbox: "danger-full-access",
+      approvalPolicy: "on-request",
+      sandbox: "workspace-write",
+    });
+    assert.deepEqual(codexExecutionPolicyForMode("bypassPermissions", "never"), {
+      approvalPolicy: "on-request",
+      sandbox: "workspace-write",
     });
   });
 

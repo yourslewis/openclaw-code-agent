@@ -96,10 +96,11 @@ function toOptionalPermissionMode(value: unknown): PermissionMode | undefined {
 }
 
 function toOptionalCodexApprovalPolicy(value: unknown): CodexApprovalPolicy | undefined {
-  // Legacy persisted rows may still contain "on-request". Normalize them to
-  // the only supported App Server execution policy so reload remains safe.
+  // Legacy persisted rows may still contain "never" from the old full-access
+  // App Server policy. Normalize them to the safe machine-requirements-friendly
+  // policy so resumed sessions do not request danger-full-access.
   return value === "never" || value === "on-request"
-    ? "never"
+    ? "on-request"
     : undefined;
 }
 

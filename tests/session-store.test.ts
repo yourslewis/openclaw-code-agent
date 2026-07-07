@@ -772,7 +772,7 @@ describe("SessionStore path resolution", () => {
     assert.equal(persisted?.planApprovalContext, "plan-mode");
   });
 
-  it("normalizes legacy Codex on-request approval policy to never", () => {
+  it("normalizes legacy Codex approval policy to on-request", () => {
     const dir = mkdtempSync(join(tmpdir(), "openclaw-store-codex-approval-"));
     const indexPath = join(dir, "sessions.json");
     writeStore(indexPath, [{
@@ -793,7 +793,7 @@ describe("SessionStore path resolution", () => {
     });
 
     const persisted = store.getPersistedSession("codex-approval");
-    assert.equal(persisted?.codexApprovalPolicy, "never");
+    assert.equal(persisted?.codexApprovalPolicy, "on-request");
   });
 
   it("preserves persisted waiting lifecycles across reload", () => {

@@ -82,11 +82,11 @@ export type RepoIntegrationPolicy = typeof REPO_INTEGRATION_POLICIES[number];
 export const REPO_INTEGRATION_POLICY_SET: ReadonlySet<RepoIntegrationPolicy> = new Set(REPO_INTEGRATION_POLICIES);
 export type RepoProviderKind = "github" | "unsupported";
 /**
- * Codex App Server execution policy is fixed to `never`.
- * OpenClaw owns the plan-review and approval UX through `permissionMode`
- * and `planApproval` instead of Codex-side approval prompts.
+ * Codex App Server execution policy. Keep the default compatible with
+ * machine-level Codex requirements so OpenClaw can still enforce its own
+ * plan/review UX without requesting Codex's unsafe full-access profile.
  */
-export type CodexApprovalPolicy = "never";
+export type CodexApprovalPolicy = "on-request" | "never";
 export const REASONING_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 export type ReasoningEffort = typeof REASONING_EFFORTS[number];
 export const REASONING_EFFORT_SET: ReadonlySet<ReasoningEffort> = new Set(REASONING_EFFORTS);

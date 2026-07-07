@@ -460,9 +460,11 @@ export function codexExecutionPolicyForMode(
   mode: string | undefined,
   codexApprovalPolicy?: string,
 ): { approvalPolicy?: string; sandbox?: string } {
-  const approvalPolicy = mode === "bypassPermissions"
-    ? "never"
-    : (codexApprovalPolicy?.trim() || "never");
-  const sandbox = approvalPolicy === "never" ? "danger-full-access" : undefined;
+  void mode;
+  const requestedPolicy = codexApprovalPolicy?.trim();
+  const approvalPolicy = requestedPolicy && requestedPolicy !== "never"
+    ? requestedPolicy
+    : "on-request";
+  const sandbox = "workspace-write";
   return { approvalPolicy, sandbox };
 }
