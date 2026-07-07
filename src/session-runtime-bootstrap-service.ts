@@ -54,6 +54,10 @@ export class SessionRuntimeBootstrapService {
       config.taskLifecycle?.progress(session);
     });
 
+    session.on("planArtifact", () => {
+      config.taskLifecycle?.progress(session);
+    });
+
     session.on("turnEnd", (_session: Session, hadQuestion: boolean) => {
       void this.deps.handleTurnEnd(session, hadQuestion).catch((err) => {
         console.error(`[SessionRuntimeBootstrap] handleTurnEnd threw for session ${session.id}:`, err);

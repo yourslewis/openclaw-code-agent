@@ -126,6 +126,44 @@ describe("session task lifecycle phase-1 adapter", () => {
     assert.equal((calls[3].params.stateJson as Record<string, unknown>).terminalStatus, "succeeded");
   });
 
+  it("mirrors latest plan milestones into managed TaskFlow progress state", () => {
+    const { calls, taskFlow } = createTaskFlowRecorder();
+    setPluginRuntime({
+      tasks: {
+        managedFlows: {
+          fromToolContext() {
+            return taskFlow;
+          },
+        },
+      },
+    });
+
+    const sink = resolveSessionTaskLifecycle({ sessionKey: "agent:main:telegram:group:123" });
+    const session = createSession();
+    sink.create(session);
+    session.transition("running");
+    session.latestPlanArtifact = {
+      explanation: "1/2 milestones complete; now: Add progress updates",
+      markdown: "1/2 milestones complete; now: Add progress updates\n- [completed] Inspect current code\n- [inProgress] Add progress updates",
+      steps: [
+        { step: "Inspect current code", status: "completed" },
+        { step: "Add progress updates", status: "inProgress" },
+      ],
+    };
+    sink.progress(session);
+
+    const resumeCall = calls.find((call) => call.method === "resume");
+    const stateJson = resumeCall?.params.stateJson as Record<string, unknown> | undefined;
+    assert.deepEqual(stateJson?.plan, {
+      explanation: "1/2 milestones complete; now: Add progress updates",
+      markdown: "1/2 milestones complete; now: Add progress updates\n- [completed] Inspect current code\n- [inProgress] Add progress updates",
+    });
+    assert.deepEqual(stateJson?.milestones, [
+      { title: "Inspect current code", status: "completed" },
+      { title: "Add progress updates", status: "inProgress" },
+    ]);
+  });
+
   it("falls back to the legacy TaskFlow runtime alias for older OpenClaw hosts", () => {
     const { calls, taskFlow } = createTaskFlowRecorder();
     setPluginRuntime({

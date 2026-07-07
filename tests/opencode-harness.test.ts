@@ -515,6 +515,27 @@ describe("OpenCodeHarness HTTP/SSE mapping", () => {
     assert.equal(result?.data.result, "Final from current shape.");
   });
 
+  it("emits a finalized plan artifact from OpenCode plan-mode assistant output", async () => {
+    const mock = new MockOpenCodeServer();
+    mock.assistantMessageShape = "current";
+    const harness = new OpenCodeHarness({
+      createServer: async () => mock.handle(),
+      fetch: mock.fetch,
+    });
+
+    const messages = await collectMessages(harness.launch({
+      prompt: "plan first",
+      cwd: "/repo",
+      permissionMode: "plan",
+    }));
+
+    const artifact = messages.find((message) => message.type === "plan_artifact") as Extract<HarnessMessage, { type: "plan_artifact" }> | undefined;
+    assert.equal(artifact?.artifact.explanation, "Final from current shape.");
+    assert.equal(artifact?.artifact.markdown, "Final from current shape.");
+    assert.equal(artifact?.finalized, true);
+    assert.equal(messages.findIndex((message) => message.type === "plan_artifact") < messages.findIndex((message) => message.type === "run_completed"), true);
+  });
+
   it("waits for OpenCode turns beyond the short HTTP request timeout", async () => {
     const mock = new MockOpenCodeServer();
     mock.busyStatusResponses = 2;
@@ -588,6 +609,48 @@ describe("OpenCodeHarness HTTP/SSE mapping", () => {
     assert.equal(text?.text, "Hello");
     assert.equal(tool?.name, "bash");
     assert.deepEqual(tool?.input, { command: "pwd" });
+  });
+
+  it("emits milestone plan artifacts from OpenCode TodoWrite tool calls", async () => {
+    const mock = new MockOpenCodeServer();
+    const waitForEventStream = new Promise<void>((resolve) => {
+      const originalFetch = mock.fetch;
+      mock.fetch = async (input, init) => {
+        const response = await originalFetch(input, init);
+        const url = new URL(typeof input === "string" ? input : input.url);
+        if (url.pathname === "/event") resolve();
+        return response;
+      };
+    });
+    const harness = new OpenCodeHarness({
+      createServer: async () => mock.handle(),
+      fetch: mock.fetch,
+    });
+
+    const session = harness.launch({ prompt: "stream", cwd: "/repo" });
+    await waitForEventStream;
+    mock.emit({
+      type: "session.next.tool.called",
+      properties: {
+        sessionID: "ses_test",
+        tool: "TodoWrite",
+        input: {
+          todos: [
+            { content: "Inspect current code", status: "completed" },
+            { content: "Add milestone events", status: "in_progress" },
+          ],
+        },
+      },
+    });
+
+    const messages = await collectMessages(session);
+    const artifact = messages.find((message) => message.type === "plan_artifact") as Extract<HarnessMessage, { type: "plan_artifact" }> | undefined;
+    assert.equal(artifact?.artifact.explanation, "1/2 milestones complete; now: Add milestone events");
+    assert.equal(artifact?.finalized, false);
+    assert.deepEqual(artifact?.artifact.steps, [
+      { step: "Inspect current code", status: "completed" },
+      { step: "Add milestone events", status: "inProgress" },
+    ]);
   });
 
   it("normalizes numbered sync event names", async () => {

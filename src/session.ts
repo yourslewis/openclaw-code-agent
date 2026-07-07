@@ -291,6 +291,7 @@ export class Session extends EventEmitter {
           ? (this.actionablePlanDecisionVersion ?? this.planDecisionVersion)
           : undefined;
         this.latestPlanArtifactVersion = version && version > 0 ? version : undefined;
+        this.emit("planArtifact", this, artifact);
       },
     });
     this.harnessEvents = new SessionHarnessEventApplier({

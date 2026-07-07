@@ -180,6 +180,7 @@ function persistedWaitLifecycle(session: PersistedSessionInfo): SessionLifecycle
 }
 
 function buildStateJson(session: Session, phase: "created" | "progress" | "terminal", summary: string): Record<string, unknown> {
+  const milestones = session.latestPlanArtifact?.steps?.map(normalizeMilestoneStep).filter(Boolean) ?? [];
   return {
     phase,
     integration: "phase-1-managed-task-flow",
@@ -188,7 +189,32 @@ function buildStateJson(session: Session, phase: "created" | "progress" | "termi
     sessionStatus: session.status,
     sessionLifecycle: session.lifecycle,
     summary,
+    ...(session.latestPlanArtifact ? {
+      plan: {
+        explanation: session.latestPlanArtifact.explanation,
+        markdown: session.latestPlanArtifact.markdown,
+      },
+    } : {}),
+    ...(milestones.length > 0 ? { milestones } : {}),
   };
+}
+
+function normalizeMilestoneStep(step: NonNullable<Session["latestPlanArtifact"]>["steps"][number]): Record<string, string> | undefined {
+  const title = step.step.trim();
+  if (!title) return undefined;
+  return {
+    title,
+    status: step.status,
+  };
+}
+
+function planProgressDigest(plan: Session["latestPlanArtifact"]): string {
+  if (!plan) return "";
+  return JSON.stringify({
+    explanation: plan.explanation,
+    markdown: plan.markdown,
+    steps: plan.steps,
+  });
 }
 
 function isManagedTaskFlowRuntime(value: unknown): value is Required<Pick<BoundTaskFlowRuntime, "createManaged" | "resume" | "setWaiting" | "finish" | "fail">> {
@@ -319,8 +345,8 @@ class ManagedTaskFlowSessionTaskLifecycleSink implements SessionTaskLifecycleSin
     }
   }
 
-  private progressKey(session: Pick<Session, "status" | "lifecycle">, summary: string): string {
-    return `${session.status}:${session.lifecycle}:${summary}`;
+  private progressKey(session: Pick<Session, "status" | "lifecycle" | "latestPlanArtifact">, summary: string): string {
+    return `${session.status}:${session.lifecycle}:${summary}:${planProgressDigest(session.latestPlanArtifact)}`;
   }
 }
 

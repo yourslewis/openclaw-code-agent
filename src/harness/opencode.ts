@@ -6,6 +6,8 @@ import type {
   PendingInputAction,
   PendingInputQuestion,
   PendingInputState,
+  PlanArtifact,
+  PlanArtifactStep,
 } from "../types";
 import {
   extractPendingInputOptions,
@@ -21,6 +23,7 @@ import {
   createBackendRefEvent,
   createPendingInputEvent,
   createPendingInputResolvedEvent,
+  createPlanArtifactEvent,
   createRunCompletedEvent,
   createRunStartedEvent,
   createSettingsChangedEvent,
@@ -884,7 +887,10 @@ export class OpenCodeHarness implements AgentHarness {
           : typeof part?.tool === "string"
             ? part.tool
             : "tool";
-        queue.enqueue(createToolCallEvent(tool, event.properties.input));
+        const input = toolInputFromEventProperties(event.properties, part);
+        queue.enqueue(createToolCallEvent(tool, input));
+        const todoPlan = planArtifactFromTodoTool(tool, input);
+        if (todoPlan) queue.enqueue(createPlanArtifactEvent(todoPlan, false));
         return;
       }
       if (event.type === "session.next.step.failed" || event.type === "session.error") {
@@ -1069,6 +1075,10 @@ export class OpenCodeHarness implements AgentHarness {
           .catch((): undefined => undefined);
         finalResult = finalResult ?? extractAssistantResult(messages);
       }
+      const planArtifact = success && currentPermissionMode === "plan"
+        ? planArtifactFromAssistantPlanText(finalResult)
+        : undefined;
+      if (planArtifact) queue.enqueue(createPlanArtifactEvent(planArtifact, true));
       finishTurn(success, outcome, finalResult);
     };
 
@@ -1236,4 +1246,129 @@ export class OpenCodeHarness implements AgentHarness {
   buildUserMessage(text: string, sessionId: string): unknown {
     return { type: "user", text, session_id: sessionId };
   }
+}
+
+function toolInputFromEventProperties(properties: Record<string, unknown>, part?: Record<string, unknown>): unknown {
+  if ("input" in properties) return properties.input;
+  if (part && "input" in part) return part.input;
+  if (part && "args" in part) return part.args;
+  if (part && "parameters" in part) return part.parameters;
+  return undefined;
+}
+
+function planArtifactFromAssistantPlanText(text: string | undefined): PlanArtifact | undefined {
+  const trimmed = text?.trim();
+  if (!trimmed) return undefined;
+  return {
+    explanation: trimmed,
+    steps: stepsFromMarkdownPlan(trimmed),
+    markdown: trimmed,
+  };
+}
+
+function planArtifactFromTodoTool(tool: string, input: unknown): PlanArtifact | undefined {
+  if (!isTodoToolName(tool)) return undefined;
+  const todos = extractTodoItems(input);
+  if (todos.length === 0) return undefined;
+  const completed = todos.filter((todo) => todo.status === "completed").length;
+  const active = todos.find((todo) => todo.status === "in_progress")?.content;
+  const explanation = active
+    ? `${completed}/${todos.length} milestones complete; now: ${active}`
+    : `${completed}/${todos.length} milestones complete.`;
+  return {
+    explanation,
+    steps: todos.map((todo) => todoToPlanStep(todo)),
+    markdown: [explanation, ...todos.map((todo) => `- ${formatTodoStep(todo)}`)].join("\n"),
+  };
+}
+
+function isTodoToolName(tool: string): boolean {
+  const normalized = tool.toLowerCase().replace(/[^a-z0-9]/g, "");
+  return normalized === "todowrite" || normalized === "todo" || normalized === "updatetodo" || normalized === "updatetodos";
+}
+
+type OpenCodeTodo = {
+  content: string;
+  status?: string;
+  priority?: string;
+};
+
+function extractTodoItems(input: unknown): OpenCodeTodo[] {
+  const source = typeof input === "string" ? parseJsonObject(input) : input;
+  const records = isRecord(source) && Array.isArray(source.todos)
+    ? source.todos
+    : Array.isArray(source)
+      ? source
+      : [];
+  return records
+    .filter(isRecord)
+    .map((item): OpenCodeTodo | undefined => {
+      const content = typeof item.content === "string"
+        ? item.content.trim()
+        : typeof item.text === "string"
+          ? item.text.trim()
+          : typeof item.title === "string"
+            ? item.title.trim()
+            : "";
+      if (!content) return undefined;
+      const status = typeof item.status === "string" ? item.status : undefined;
+      const priority = typeof item.priority === "string" ? item.priority : undefined;
+      return { content, status, priority };
+    })
+    .filter((item): item is OpenCodeTodo => Boolean(item));
+}
+
+function parseJsonObject(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+function formatTodoStep(todo: OpenCodeTodo): string {
+  const status = normalizeTodoStatus(todo.status);
+  const priority = todo.priority ? ` (${todo.priority})` : "";
+  return `[${status}] ${todo.content}${priority}`;
+}
+
+function todoToPlanStep(todo: OpenCodeTodo): PlanArtifactStep {
+  return {
+    step: todo.content,
+    status: normalizeTodoStatus(todo.status),
+  };
+}
+
+function normalizeTodoStatus(status: string | undefined): PlanArtifactStep["status"] {
+  const normalized = status?.toLowerCase().replace(/[^a-z0-9]/g, "") ?? "";
+  if (normalized === "completed" || normalized === "complete" || normalized === "done") return "completed";
+  if (normalized === "inprogress" || normalized === "active" || normalized === "doing") return "inProgress";
+  return "pending";
+}
+
+function stepsFromMarkdownPlan(text: string): PlanArtifactStep[] {
+  const checklistSteps = text
+    .split(/\r?\n/)
+    .map((line): PlanArtifactStep | undefined => {
+      const match = line.match(/^\s*(?:[-*]|\d+[.)])\s+\[(?<mark>[ xX-])\]\s+(?<step>.+)$/);
+      if (!match?.groups?.step) return undefined;
+      return { step: match.groups.step.trim(), status: statusFromChecklistMark(match.groups.mark) };
+    })
+    .filter((step): step is PlanArtifactStep => Boolean(step));
+  if (checklistSteps.length > 0) return checklistSteps.slice(0, 12);
+
+  const listSteps = text
+    .split(/\r?\n/)
+    .map((line): PlanArtifactStep | undefined => {
+      const step = line.match(/^\s*(?:[-*]|\d+[.)])\s+(.+)$/)?.[1]?.trim();
+      return step ? { step, status: "pending" } : undefined;
+    })
+    .filter((step): step is PlanArtifactStep => Boolean(step));
+  return listSteps.slice(0, 12);
+}
+
+function statusFromChecklistMark(mark: string): PlanArtifactStep["status"] {
+  if (mark.toLowerCase() === "x") return "completed";
+  if (mark === "-") return "inProgress";
+  return "pending";
 }
