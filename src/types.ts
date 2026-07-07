@@ -236,6 +236,8 @@ export type SessionActionKind =
   | "plan-offer-start"
   | "plan-offer-dismiss"
   | "repo-policy-set"
+  | "codex-repo-confirm"
+  | "codex-repo-cancel"
   | "worktree-merge"
   | "worktree-create-pr"
   | "worktree-update-pr"

@@ -93,6 +93,7 @@ export class SessionInteractionService {
       case "worktree-update-pr":
       case "plan-offer-start":
       case "repo-policy-set":
+      case "codex-repo-confirm":
         return "primary";
       case "worktree-merge":
       case "session-resume":
@@ -100,6 +101,7 @@ export class SessionInteractionService {
         return "success";
       case "plan-reject":
       case "worktree-dismiss":
+      case "codex-repo-cancel":
         return "danger";
       default:
         return "secondary";
@@ -240,6 +242,72 @@ export class SessionInteractionService {
       ...summarizeButtons(buttons),
     });
     return buttons;
+  }
+
+  getCodexRepoConfirmationButtons(args: {
+    choiceId: string;
+    route: SessionRoute;
+    launchPrompt: string;
+    launchWorkdir: string;
+    launchName?: string;
+    launchModel?: string;
+    launchReasoningEffort?: ReasoningEffort;
+    launchFastMode?: boolean;
+    launchSystemPrompt?: string;
+    launchAllowedTools?: string[];
+    launchResumeSessionId?: string;
+    launchResumeWorktreeFrom?: string;
+    launchSessionIdOverride?: string;
+    launchClearedPersistedCodexResume?: boolean;
+    launchForkSession?: boolean;
+    launchForceNewSession?: boolean;
+    launchPermissionMode?: PermissionMode;
+    launchPlanApproval?: PlanApprovalMode;
+    launchHarness?: string;
+    launchWorktreeStrategy?: WorktreeStrategy;
+    launchWorktreeBaseBranch?: string;
+    launchWorktreePrTargetRepo?: string;
+    launchOriginAgentId?: string;
+  }): NotificationButton[][] {
+    const tokenOptions = {
+      route: args.route,
+      launchName: args.launchName,
+      launchPrompt: args.launchPrompt,
+      launchWorkdir: args.launchWorkdir,
+      launchModel: args.launchModel,
+      launchReasoningEffort: args.launchReasoningEffort,
+      launchFastMode: args.launchFastMode,
+      launchSystemPrompt: args.launchSystemPrompt,
+      launchAllowedTools: args.launchAllowedTools,
+      launchResumeSessionId: args.launchResumeSessionId,
+      launchResumeWorktreeFrom: args.launchResumeWorktreeFrom,
+      launchSessionIdOverride: args.launchSessionIdOverride,
+      launchClearedPersistedCodexResume: args.launchClearedPersistedCodexResume,
+      launchForkSession: args.launchForkSession,
+      launchForceNewSession: args.launchForceNewSession,
+      launchPermissionMode: args.launchPermissionMode,
+      launchPlanApproval: args.launchPlanApproval,
+      launchHarness: args.launchHarness,
+      launchWorktreeStrategy: args.launchWorktreeStrategy,
+      launchWorktreeBaseBranch: args.launchWorktreeBaseBranch,
+      launchWorktreePrTargetRepo: args.launchWorktreePrTargetRepo,
+      launchOriginAgentId: args.launchOriginAgentId,
+    };
+    const rows = [[
+      this.makeActionButton(args.choiceId, "codex-repo-confirm", "Use this repo", tokenOptions),
+      this.makeActionButton(args.choiceId, "codex-repo-cancel", "Cancel", tokenOptions),
+    ]];
+    logButtonDiagnostic("codex_repo_confirmation_buttons_created", {
+      choiceId: args.choiceId,
+      launchWorkdir: args.launchWorkdir,
+      channel: args.route.provider,
+      target: args.route.target,
+      accountId: args.route.accountId,
+      threadId: args.route.threadId,
+      sessionKey: args.route.sessionKey,
+      ...summarizeButtons(rows),
+    });
+    return rows;
   }
 
   getRepoPolicyChoiceButtons(args: {

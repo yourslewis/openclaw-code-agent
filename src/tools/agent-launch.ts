@@ -47,6 +47,37 @@ function hasFormatLaunchResult(value: unknown): value is {
     && typeof (value as { formatLaunchResult?: unknown }).formatLaunchResult === "function";
 }
 
+function hasRequestCodexRepoConfirmationForLaunch(value: unknown): value is {
+  requestCodexRepoConfirmationForLaunch: (args: {
+    route?: Record<string, unknown>;
+    prompt: string;
+    workdir: string;
+    name?: string;
+    model?: string;
+    reasoningEffort?: string;
+    fastMode?: boolean;
+    systemPrompt?: string;
+    allowedTools?: string[];
+    resumeSessionId?: string;
+    resumeWorktreeFrom?: string;
+    sessionIdOverride?: string;
+    clearedPersistedCodexResume?: boolean;
+    forkSession?: boolean;
+    forceNewSession?: boolean;
+    permissionMode?: string;
+    planApproval?: string;
+    harness?: string;
+    worktreeStrategy?: string;
+    worktreeBaseBranch?: string;
+    worktreePrTargetRepo?: string;
+    originAgentId?: string;
+  }) => string;
+} {
+  return !!value
+    && typeof value === "object"
+    && typeof (value as { requestCodexRepoConfirmationForLaunch?: unknown }).requestCodexRepoConfirmationForLaunch === "function";
+}
+
 function hasRequestRepoPolicyForLaunch(value: unknown): value is {
   checkRepoPolicyForLaunch: (
     workdir: string,
@@ -200,6 +231,38 @@ export function makeAgentLaunchTool(ctx: OpenClawPluginToolContext) {
             ? resumeAssessment.stableSessionId
             : undefined)
           : undefined;
+        if (harness === "codex" && hasRequestCodexRepoConfirmationForLaunch(sessionManager)) {
+          return {
+            content: [{
+              type: "text",
+              text: sessionManager.requestCodexRepoConfirmationForLaunch({
+                route,
+                prompt: params.prompt,
+                workdir,
+                name: params.name,
+                model: resolvedModel,
+                reasoningEffort,
+                fastMode,
+                systemPrompt: params.system_prompt,
+                allowedTools: params.allowed_tools,
+                resumeSessionId: resumeAssessment?.kind === "resume" ? resumeAssessment.resumeSessionId : resumeSessionId,
+                resumeWorktreeFrom: resolvedResumeId,
+                sessionIdOverride: launchSessionIdOverride,
+                clearedPersistedCodexResume,
+                forkSession: resumeSessionId ? params.fork_session : false,
+                forceNewSession: params.force_new_session,
+                permissionMode,
+                planApproval,
+                harness,
+                worktreeStrategy: params.worktree_strategy,
+                worktreeBaseBranch: params.worktree_base_branch,
+                worktreePrTargetRepo: params.worktree_pr_target_repo,
+                originAgentId: ctx.agentId || undefined,
+              }),
+            }],
+          };
+        }
+
         if (launchWorktreeStrategy !== "off" && hasRequestRepoPolicyForLaunch(sessionManager)) {
           const policyCheck = sessionManager.checkRepoPolicyForLaunch(workdir, params.worktree_strategy);
           if (policyCheck.ok === false) {
@@ -253,7 +316,7 @@ export function makeAgentLaunchTool(ctx: OpenClawPluginToolContext) {
           multiTurn: true,
           permissionMode,
           planApproval,
-          codexApprovalPolicy: harness === "codex" ? "never" : undefined,
+          codexApprovalPolicy: harness === "codex" ? "on-request" : undefined,
           originChannel,
           originThreadId,
           originAgentId: ctx.agentId || undefined,

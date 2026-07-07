@@ -196,7 +196,7 @@ export function register(api: OpenClawPluginApi): void {
     },
   } as OpenClawPluginApi;
 
-  const registerCodeAgentInteractiveHandler = (channel: "telegram" | "discord"): void => {
+  const registerCodeAgentInteractiveHandler = (channel: "telegram" | "discord" | "slack"): void => {
     const registration = createCallbackHandler(channel);
     api.registerInteractiveHandler({
       ...registration,
@@ -230,6 +230,7 @@ export function register(api: OpenClawPluginApi): void {
   // Interactive handlers (shared action-token callbacks across chat transports)
   registerCodeAgentInteractiveHandler("telegram");
   registerCodeAgentInteractiveHandler("discord");
+  registerCodeAgentInteractiveHandler("slack");
 
   // Commands
   registerAgentCommand(commandApi);

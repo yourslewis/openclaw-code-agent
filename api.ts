@@ -60,6 +60,26 @@ export type PluginInteractiveDiscordHandlerContext = {
   };
 };
 
+export type PluginInteractiveSlackHandlerContext = {
+  channel: "slack";
+  accountId?: string;
+  conversationId?: string;
+  parentConversationId?: string;
+  senderId?: string;
+  threadId?: string;
+  auth: { isAuthorizedSender: boolean };
+  interaction?: { payload?: string; data?: string; callback_data?: string; callbackData?: string };
+  callback?: { data?: string; callback_data?: string; callbackData?: string; namespace?: string; payload?: string };
+  respond: {
+    acknowledge?: () => Promise<void>;
+    reply: (params: { text: string; ephemeral?: boolean }) => Promise<void>;
+    editMessage?: (params: { text?: string; components?: unknown }) => Promise<void>;
+    clearButtons?: () => Promise<void>;
+    clearComponents?: (params?: { text?: string }) => Promise<void>;
+    followUp?: (params: { text: string; ephemeral?: boolean }) => Promise<void>;
+  };
+};
+
 export type PluginInteractiveTelegramHandlerRegistration = {
   channel: "telegram";
   namespace: string;
@@ -76,5 +96,14 @@ export type PluginInteractiveDiscordHandlerRegistration = {
     | ((ctx: PluginInteractiveDiscordHandlerContext) => PluginInteractiveHandlerResult);
 };
 
+export type PluginInteractiveSlackHandlerRegistration = {
+  channel: "slack";
+  namespace: string;
+  handler:
+    | ((ctx: PluginInteractiveSlackHandlerContext) => Promise<PluginInteractiveHandlerResult>)
+    | ((ctx: PluginInteractiveSlackHandlerContext) => PluginInteractiveHandlerResult);
+};
+
 export type PluginInteractiveTelegramHandlerResult = PluginInteractiveHandlerResult;
 export type PluginInteractiveDiscordHandlerResult = PluginInteractiveHandlerResult;
+export type PluginInteractiveSlackHandlerResult = PluginInteractiveHandlerResult;

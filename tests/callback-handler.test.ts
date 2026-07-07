@@ -11,10 +11,12 @@ const TELEGRAM_FORUM_SESSION_KEY = `agent:main:telegram:group:${TELEGRAM_FORUM_T
 
 function createCtx(
   payload: string,
-  channel: "telegram" | "discord" = "telegram",
+  channel: "telegram" | "discord" | "slack" = "telegram",
   options: {
     telegramCallback?: Record<string, unknown>;
     authorized?: boolean;
+    slackConversationId?: string;
+    slackThreadId?: string;
   } = {},
 ) {
   const replies: string[] = [];
@@ -61,6 +63,9 @@ function createCtx(
       }
     : {
         channel,
+        accountId: channel === "slack" ? "default" : undefined,
+        conversationId: channel === "slack" ? options.slackConversationId ?? "C0BAJHVT8UE" : undefined,
+        threadId: channel === "slack" ? options.slackThreadId ?? "1783408574.752499" : undefined,
         auth: { isAuthorizedSender: options.authorized ?? true },
         interaction: { payload },
         respond: {
@@ -179,6 +184,45 @@ describe("createCallbackHandler()", () => {
     assert.match(joined, /"event":"callback_token_consume_completed"/);
     assert.match(joined, /"tokenHash":"[a-f0-9]{12}"/);
     assert.doesNotMatch(joined, /secret-callback-token/);
+  });
+
+  it("approves pending plans from Slack interactive callbacks", async () => {
+    let switchedTo: string | undefined;
+    const forwardedSessions: string[] = [];
+    const session = createStubSession({
+      pendingPlanApproval: true,
+      actionablePlanDecisionVersion: 1,
+      sendMessage: async () => {},
+      switchPermissionMode: (mode: string) => { switchedTo = mode; },
+    });
+
+    setSessionManager({
+      getActionToken: () => ({ sessionId: "opencode-session-id", kind: "plan-approve" }),
+      consumeActionToken: () => ({ sessionId: "opencode-session-id", kind: "plan-approve" }),
+      resolve: (sessionId: string) => {
+        forwardedSessions.push(sessionId);
+        return sessionId === "opencode-session-id" ? session : undefined;
+      },
+      getPersistedSession: () => undefined,
+      notifySession: () => {},
+      clearPlanDecisionTokens: () => {},
+    } as any);
+
+    const handler = createCallbackHandler("slack");
+    const state = createCtx("token-approve", "slack", {
+      slackConversationId: "C0BAJHVT8UE",
+      slackThreadId: "1783408574.752499",
+    });
+    const result = await handler.handler(state.ctx as any);
+
+    assert.deepEqual(result, { handled: true });
+    assert.equal(state.callbacksAcknowledged, 1);
+    assert.equal(state.componentsCleared, 1);
+    assert.equal(switchedTo, "bypassPermissions");
+    assert.ok(forwardedSessions.every((sessionId) => sessionId === "opencode-session-id"));
+    assert.equal((state.ctx as any).conversationId, "C0BAJHVT8UE");
+    assert.equal((state.ctx as any).threadId, "1783408574.752499");
+    assert.deepEqual(state.replies, []);
   });
 
   it("approves pending plans through executeRespond", async () => {

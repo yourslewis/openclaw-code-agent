@@ -737,6 +737,142 @@ export class SessionManager {
     return identity ? this.store.resetRepoPolicy(identity.key) : false;
   }
 
+  requestCodexRepoConfirmationForLaunch(args: RepoPolicyLaunchArgs): string {
+    const strategy = args.worktreeStrategy ?? pluginConfig.defaultWorktreeStrategy ?? "off";
+    const identity = resolveRepoIdentity(args.workdir);
+    const repoRoot = identity?.repoRoot ?? args.workdir;
+    const remoteLine = identity?.remoteUrl
+      ? identity.remoteUrl
+      : "No git remote configured";
+    const message = [
+      `Confirm Codex code-agent repo target before launch.`,
+      ``,
+      `Repo root: ${repoRoot}`,
+      `Launch workdir: ${args.workdir}`,
+      `Remote/clone source: ${remoteLine}`,
+      `Harness: ${args.harness ?? getDefaultHarnessName()}`,
+      args.model ? `Model: ${args.model}` : undefined,
+      ``,
+      `Codex can edit files in the workspace. Confirm this is the intended local repo and remote before OCA starts.`,
+    ].filter(Boolean).join("\n");
+    if (!args.route?.provider || !args.route.target) {
+      return message;
+    }
+
+    const launchContextDigest = digestRepoPolicyLaunchContext(args, strategy);
+    const choiceId = `codex-repo:${repoRoot}:${launchContextDigest}`;
+    const buttons = this.interactions.getCodexRepoConfirmationButtons({
+      choiceId,
+      route: args.route,
+      launchPrompt: args.prompt,
+      launchWorkdir: args.workdir,
+      launchName: args.name,
+      launchModel: args.model,
+      launchReasoningEffort: args.reasoningEffort,
+      launchFastMode: args.fastMode,
+      launchSystemPrompt: args.systemPrompt,
+      launchAllowedTools: args.allowedTools,
+      launchResumeSessionId: args.resumeSessionId,
+      launchResumeWorktreeFrom: args.resumeWorktreeFrom,
+      launchSessionIdOverride: args.sessionIdOverride,
+      launchClearedPersistedCodexResume: args.clearedPersistedCodexResume,
+      launchForkSession: args.forkSession,
+      launchForceNewSession: args.forceNewSession,
+      launchPermissionMode: args.permissionMode,
+      launchPlanApproval: args.planApproval,
+      launchHarness: args.harness,
+      launchWorktreeStrategy: strategy,
+      launchWorktreeBaseBranch: args.worktreeBaseBranch,
+      launchWorktreePrTargetRepo: args.worktreePrTargetRepo,
+      launchOriginAgentId: args.originAgentId,
+    });
+
+    this.notifications.dispatch(
+      this.buildRoutingProxy({
+        id: choiceId,
+        name: "codex-repo-confirmation",
+        route: args.route,
+      }),
+      {
+        label: "codex-repo-confirmation",
+        idempotencyKey: `codex-repo-confirmation:${repoRoot}:${identity?.remoteUrl ?? "no-remote"}:${launchContextDigest}`,
+        userMessage: message,
+        notifyUser: "always",
+        requireDirectUserNotification: true,
+        buttons,
+        wakeMessageOnNotifySuccess: [
+          `Codex repo target confirmation buttons delivered to the user.`,
+          `Repo: ${repoRoot}`,
+          `Remote/clone source: ${remoteLine}`,
+          `Wait for their repo confirmation; do not set the location or relaunch separately.`,
+        ].join("\n"),
+        wakeMessageOnNotifyFailed: message,
+      },
+    );
+
+    return [
+      `Codex repo target confirmation prompt sent for ${repoRoot}.`,
+      `Wait for the user's Use this repo or Cancel response.`,
+      `Do not send a separate plain-text repo-location question.`,
+    ].join(" ");
+  }
+
+  launchAfterCodexRepoConfirmation(args: RepoPolicyLaunchArgs): { session?: Session; text: string } {
+    const route = args.route;
+    if (!route?.provider || !route.target) {
+      throw new Error("missing route metadata for stored launch");
+    }
+    const strategy = args.worktreeStrategy ?? pluginConfig.defaultWorktreeStrategy ?? "off";
+    if (strategy !== "off") {
+      const policyCheck = this.checkRepoPolicyForLaunch(args.workdir, strategy);
+      if (policyCheck.ok === false) {
+        return {
+          text: this.requestRepoPolicyForLaunch(args),
+        };
+      }
+    }
+    const harness = args.harness ?? getDefaultHarnessName();
+    const permissionMode = args.permissionMode ?? pluginConfig.permissionMode;
+    const planApproval = args.planApproval ?? pluginConfig.planApproval;
+    const session = this.spawn({
+      prompt: args.prompt,
+      workdir: args.workdir,
+      sessionIdOverride: args.sessionIdOverride,
+      name: args.name,
+      model: args.model,
+      reasoningEffort: args.reasoningEffort,
+      fastMode: args.fastMode,
+      systemPrompt: args.systemPrompt,
+      allowedTools: args.allowedTools,
+      resumeSessionId: args.resumeSessionId,
+      resumeWorktreeFrom: args.resumeWorktreeFrom,
+      forkSession: args.forkSession,
+      permissionMode,
+      planApproval,
+      harness,
+      worktreeStrategy: strategy,
+      worktreeBaseBranch: args.worktreeBaseBranch,
+      worktreePrTargetRepo: args.worktreePrTargetRepo,
+      route,
+      codexApprovalPolicy: harness === "codex" ? "on-request" : undefined,
+      originAgentId: args.originAgentId,
+    });
+    return {
+      session,
+      text: this.formatLaunchResult({
+        prompt: args.prompt,
+        workdir: args.workdir,
+        harness,
+        permissionMode,
+        planApproval,
+        forceNewSession: args.forceNewSession,
+        resumeSessionId: args.resumeSessionId,
+        forkSession: args.forkSession,
+        clearedPersistedCodexResume: args.clearedPersistedCodexResume,
+      }, session),
+    };
+  }
+
   requestRepoPolicyForLaunch(args: RepoPolicyLaunchArgs): string {
     const strategy = args.worktreeStrategy ?? pluginConfig.defaultWorktreeStrategy ?? "off";
     const resolution = this.resolveRepoPolicy(args.workdir);
@@ -837,7 +973,7 @@ export class SessionManager {
       multiTurn: true,
       permissionMode,
       planApproval,
-      codexApprovalPolicy: harness === "codex" ? "never" : undefined,
+      codexApprovalPolicy: harness === "codex" ? "on-request" : undefined,
       originChannel: this.originChannelFromRoute(route),
       originThreadId: route.threadId,
       originAgentId: args.originAgentId,

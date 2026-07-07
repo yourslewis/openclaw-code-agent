@@ -8,15 +8,17 @@ import { CALLBACK_NAMESPACE } from "./interactive-constants";
 import type {
   PluginInteractiveDiscordHandlerContext,
   PluginInteractiveDiscordHandlerResult,
+  PluginInteractiveSlackHandlerContext,
+  PluginInteractiveSlackHandlerResult,
   PluginInteractiveTelegramHandlerContext,
   PluginInteractiveTelegramHandlerResult,
 } from "../api";
 import type { PersistedSessionInfo, SessionActionKind, SessionActionToken } from "./types";
 import { getRepoPolicyOption, validateRepoPolicyForPrAvailability } from "./repo-policy";
 
-type InteractiveChannel = "telegram" | "discord";
-type InteractiveCallbackContext = PluginInteractiveTelegramHandlerContext | PluginInteractiveDiscordHandlerContext;
-type InteractiveHandlerResult = PluginInteractiveTelegramHandlerResult | PluginInteractiveDiscordHandlerResult;
+type InteractiveChannel = "telegram" | "discord" | "slack";
+type InteractiveCallbackContext = PluginInteractiveTelegramHandlerContext | PluginInteractiveDiscordHandlerContext | PluginInteractiveSlackHandlerContext;
+type InteractiveHandlerResult = PluginInteractiveTelegramHandlerResult | PluginInteractiveDiscordHandlerResult | PluginInteractiveSlackHandlerResult;
 type CallbackHandlerDependencies = {
   makeAgentMergeTool?: typeof makeAgentMergeTool;
   makeAgentPrTool?: typeof makeAgentPrTool;
@@ -1019,6 +1021,68 @@ export function createCallbackHandler(
             forceTelegramMarkupEdit: true,
           });
           await replyText(ctx, `✅ Dismissed.`);
+          break;
+        }
+
+        case "codex-repo-cancel": {
+          await clearInteractiveState(ctx, {
+            alreadyAcknowledged: callbackAcknowledged,
+            forceTelegramMarkupEdit: true,
+          });
+          await replyText(ctx, "✅ Codex code-agent launch canceled before repo target confirmation.");
+          break;
+        }
+
+        case "codex-repo-confirm": {
+          if (!consumedToken.launchPrompt || !consumedToken.launchWorkdir) {
+            await clearInteractiveState(ctx, {
+              alreadyAcknowledged: callbackAcknowledged,
+              forceTelegramMarkupEdit: true,
+            });
+            await replyText(ctx, "⚠️ This action is missing the Codex launch context.");
+            break;
+          }
+          let launchText: string;
+          try {
+            const result = sessionManager.launchAfterCodexRepoConfirmation({
+              route: consumedToken.route,
+              prompt: consumedToken.launchPrompt,
+              workdir: consumedToken.launchWorkdir,
+              name: consumedToken.launchName,
+              model: consumedToken.launchModel,
+              reasoningEffort: consumedToken.launchReasoningEffort,
+              fastMode: consumedToken.launchFastMode,
+              systemPrompt: consumedToken.launchSystemPrompt,
+              allowedTools: consumedToken.launchAllowedTools,
+              resumeSessionId: consumedToken.launchResumeSessionId,
+              resumeWorktreeFrom: consumedToken.launchResumeWorktreeFrom,
+              sessionIdOverride: consumedToken.launchSessionIdOverride,
+              clearedPersistedCodexResume: consumedToken.launchClearedPersistedCodexResume,
+              forkSession: consumedToken.launchForkSession,
+              forceNewSession: consumedToken.launchForceNewSession,
+              permissionMode: consumedToken.launchPermissionMode,
+              planApproval: consumedToken.launchPlanApproval,
+              harness: consumedToken.launchHarness,
+              worktreeStrategy: consumedToken.launchWorktreeStrategy,
+              worktreeBaseBranch: consumedToken.launchWorktreeBaseBranch,
+              worktreePrTargetRepo: consumedToken.launchWorktreePrTargetRepo,
+              originAgentId: consumedToken.launchOriginAgentId,
+            });
+            launchText = result.text;
+          } catch (err) {
+            const errText = err instanceof Error ? err.message : String(err);
+            await clearInteractiveState(ctx, {
+              alreadyAcknowledged: callbackAcknowledged,
+              forceTelegramMarkupEdit: true,
+            });
+            await replyText(ctx, `⚠️ Failed to start Codex session: ${errText}`);
+            break;
+          }
+          await clearInteractiveState(ctx, {
+            alreadyAcknowledged: callbackAcknowledged,
+            forceTelegramMarkupEdit: true,
+          });
+          await replyText(ctx, launchText);
           break;
         }
 
