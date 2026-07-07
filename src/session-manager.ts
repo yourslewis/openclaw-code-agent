@@ -1,4 +1,6 @@
 import { createHash } from "crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
+import { dirname, join } from "path";
 import { Session } from "./session";
 import { pluginConfig, getDefaultHarnessName } from "./config";
 import { generateSessionName } from "./format";
@@ -737,6 +739,43 @@ export class SessionManager {
     return identity ? this.store.resetRepoPolicy(identity.key) : false;
   }
 
+  isCodexRepoTargetConfirmed(workdir: string): boolean {
+    const target = this.codexRepoConfirmationTarget(workdir);
+    if (!target || !existsSync(target.path)) {
+      return false;
+    }
+    try {
+      const record = JSON.parse(readFileSync(target.path, "utf8")) as { repoRoot?: unknown; remoteUrl?: unknown };
+      return record.repoRoot === target.repoRoot
+        && (record.remoteUrl ?? null) === (target.remoteUrl ?? null);
+    } catch {
+      return false;
+    }
+  }
+
+  recordCodexRepoTargetConfirmation(workdir: string): void {
+    const target = this.codexRepoConfirmationTarget(workdir);
+    if (!target) {
+      return;
+    }
+    mkdirSync(dirname(target.path), { recursive: true });
+    writeFileSync(target.path, JSON.stringify({
+      repoRoot: target.repoRoot,
+      remoteUrl: target.remoteUrl ?? null,
+      confirmedAt: new Date().toISOString(),
+    }, null, 2));
+  }
+
+  private codexRepoConfirmationTarget(workdir: string): { path: string; repoRoot: string; remoteUrl?: string } | undefined {
+    const identity = resolveRepoIdentity(workdir);
+    const repoRoot = identity?.repoRoot ?? workdir;
+    return {
+      repoRoot,
+      remoteUrl: identity?.remoteUrl,
+      path: join(repoRoot, ".git", "info", "openclaw-codex-repo-confirmation.json"),
+    };
+  }
+
   requestCodexRepoConfirmationForLaunch(args: RepoPolicyLaunchArgs): string {
     const strategy = args.worktreeStrategy ?? pluginConfig.defaultWorktreeStrategy ?? "off";
     const identity = resolveRepoIdentity(args.workdir);
@@ -834,6 +873,7 @@ export class SessionManager {
     const harness = args.harness ?? getDefaultHarnessName();
     const permissionMode = args.permissionMode ?? pluginConfig.permissionMode;
     const planApproval = args.planApproval ?? pluginConfig.planApproval;
+    this.recordCodexRepoTargetConfirmation(args.workdir);
     const session = this.spawn({
       prompt: args.prompt,
       workdir: args.workdir,

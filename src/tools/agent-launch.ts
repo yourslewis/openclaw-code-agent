@@ -48,6 +48,7 @@ function hasFormatLaunchResult(value: unknown): value is {
 }
 
 function hasRequestCodexRepoConfirmationForLaunch(value: unknown): value is {
+  isCodexRepoTargetConfirmed: (workdir: string) => boolean;
   requestCodexRepoConfirmationForLaunch: (args: {
     route?: Record<string, unknown>;
     prompt: string;
@@ -75,6 +76,7 @@ function hasRequestCodexRepoConfirmationForLaunch(value: unknown): value is {
 } {
   return !!value
     && typeof value === "object"
+    && typeof (value as { isCodexRepoTargetConfirmed?: unknown }).isCodexRepoTargetConfirmed === "function"
     && typeof (value as { requestCodexRepoConfirmationForLaunch?: unknown }).requestCodexRepoConfirmationForLaunch === "function";
 }
 
@@ -231,7 +233,9 @@ export function makeAgentLaunchTool(ctx: OpenClawPluginToolContext) {
             ? resumeAssessment.stableSessionId
             : undefined)
           : undefined;
-        if (harness === "codex" && hasRequestCodexRepoConfirmationForLaunch(sessionManager)) {
+        if (harness === "codex"
+          && hasRequestCodexRepoConfirmationForLaunch(sessionManager)
+          && !sessionManager.isCodexRepoTargetConfirmed(workdir)) {
           return {
             content: [{
               type: "text",
