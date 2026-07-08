@@ -25,6 +25,7 @@ import type { OpenClawPluginToolContext, PersistedSessionInfo } from "../types";
 
 export interface AgentLaunchParams {
   prompt: string;
+  report_path?: string;
   name?: string;
   workdir?: string;
   model?: string;

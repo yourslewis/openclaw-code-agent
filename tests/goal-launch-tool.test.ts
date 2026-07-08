@@ -246,4 +246,42 @@ describe("goal_launch tool", () => {
     assert.match((result.content[0] as { text: string }).text, /Harness: opencode/);
     assert.match((result.content[0] as { text: string }).text, /Model: default/);
   });
+
+  it("blocks report-writing goals that omit a confirmed report path", async () => {
+    let launched = false;
+    setGoalController({
+      async launchTask() {
+        launched = true;
+        return { id: "goal-report", name: "goal-report", sessionId: "sess-report", sessionName: "goal-report", maxIterations: 1, loopMode: "ralph" };
+      },
+    } as any);
+
+    const tool = makeGoalLaunchTool({ workspaceDir: "/tmp" } as any);
+    const result = await tool.execute("tool-id", { goal: "Write a markdown report with findings" });
+    const text = (result.content[0] as { text: string }).text;
+
+    assert.equal(launched, false);
+    assert.match(text, /report\/artifact output path is unconfirmed/);
+  });
+
+  it("blocks goal launches when the repo path is unconfirmed", async () => {
+    let launched = false;
+    setGoalController({
+      async launchTask() {
+        launched = true;
+        return { id: "goal-repo", name: "goal-repo", sessionId: "sess-repo", sessionName: "goal-repo", maxIterations: 1, loopMode: "ralph" };
+      },
+    } as any);
+    setSessionManager({
+      isCodexRepoTargetConfirmed: () => false,
+    } as any);
+
+    const tool = makeGoalLaunchTool({ workspaceDir: "/tmp" } as any);
+    const result = await tool.execute("tool-id", { goal: "Make a reversible edit" });
+    const text = (result.content[0] as { text: string }).text;
+
+    assert.equal(launched, false);
+    assert.match(text, /repo location is unconfirmed/);
+  });
+
 });

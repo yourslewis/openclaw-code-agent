@@ -30,6 +30,7 @@ import type {
 
 export interface GoalLaunchRequest {
   goal: string;
+  reportPath?: string;
   verifierCommands?: string[];
   name?: string;
   workdir?: string;

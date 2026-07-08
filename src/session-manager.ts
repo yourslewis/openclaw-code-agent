@@ -784,7 +784,7 @@ export class SessionManager {
       ? identity.remoteUrl
       : "No git remote configured";
     const message = [
-      `Confirm Codex code-agent repo target before launch.`,
+      `Confirm code-agent repo target before launch.`,
       ``,
       `Repo root: ${repoRoot}`,
       `Launch workdir: ${args.workdir}`,
@@ -792,7 +792,7 @@ export class SessionManager {
       `Harness: ${args.harness ?? getDefaultHarnessName()}`,
       args.model ? `Model: ${args.model}` : undefined,
       ``,
-      `Codex can edit files in the workspace. Confirm this is the intended local repo and remote before OCA starts.`,
+      `The code agent can edit files in the workspace. Confirm this is the intended local repo and remote before launch.`,
     ].filter(Boolean).join("\n");
     if (!args.route?.provider || !args.route.target) {
       return message;
@@ -840,7 +840,7 @@ export class SessionManager {
         requireDirectUserNotification: true,
         buttons,
         wakeMessageOnNotifySuccess: [
-          `Codex repo target confirmation buttons delivered to the user.`,
+          `Code-agent repo target confirmation buttons delivered to the user.`,
           `Repo: ${repoRoot}`,
           `Remote/clone source: ${remoteLine}`,
           `Wait for their repo confirmation; do not set the location or relaunch separately.`,
@@ -850,7 +850,7 @@ export class SessionManager {
     );
 
     return [
-      `Codex repo target confirmation prompt sent for ${repoRoot}.`,
+      `Code-agent repo target confirmation prompt sent for ${repoRoot}.`,
       `Wait for the user's Use this repo or Cancel response.`,
       `Do not send a separate plain-text repo-location question.`,
     ].join(" ");

@@ -1029,7 +1029,7 @@ export function createCallbackHandler(
             alreadyAcknowledged: callbackAcknowledged,
             forceTelegramMarkupEdit: true,
           });
-          await replyText(ctx, "✅ Codex code-agent launch canceled before repo target confirmation.");
+          await replyText(ctx, "✅ Code-agent launch canceled before repo target confirmation.");
           break;
         }
 
@@ -1039,7 +1039,7 @@ export function createCallbackHandler(
               alreadyAcknowledged: callbackAcknowledged,
               forceTelegramMarkupEdit: true,
             });
-            await replyText(ctx, "⚠️ This action is missing the Codex launch context.");
+            await replyText(ctx, "⚠️ This action is missing the code-agent launch context.");
             break;
           }
           let launchText: string;
@@ -1075,7 +1075,7 @@ export function createCallbackHandler(
               alreadyAcknowledged: callbackAcknowledged,
               forceTelegramMarkupEdit: true,
             });
-            await replyText(ctx, `⚠️ Failed to start Codex session: ${errText}`);
+            await replyText(ctx, `⚠️ Failed to start code-agent session: ${errText}`);
             break;
           }
           await clearInteractiveState(ctx, {

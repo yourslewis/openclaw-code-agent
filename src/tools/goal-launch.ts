@@ -1,11 +1,13 @@
 import { Type } from "../tool-schema";
 
-import { goalController } from "../singletons";
+import { goalController, sessionManager } from "../singletons";
+import { appendConfirmedReportPathInstruction, checkReportPathGate, formatUnconfirmedRepoPathBlock } from "../hard-harness-gates";
 import { formatGoalLaunchResult, resolveGoalLaunchRequest } from "../goal-launch-resolution";
 import type { OpenClawPluginToolContext } from "../types";
 
 interface GoalLaunchParams {
   goal: string;
+  report_path?: string;
   verifier_commands?: string[];
   name?: string;
   workdir?: string;
@@ -25,6 +27,14 @@ function isGoalLaunchParams(value: unknown): value is GoalLaunchParams {
   return typeof params.goal === "string";
 }
 
+function hasRepoConfirmationCheck(value: unknown): value is {
+  isCodexRepoTargetConfirmed: (workdir: string) => boolean;
+} {
+  return !!value
+    && typeof value === "object"
+    && typeof (value as { isCodexRepoTargetConfirmed?: unknown }).isCodexRepoTargetConfirmed === "function";
+}
+
 export function makeGoalLaunchTool(ctx: OpenClawPluginToolContext) {
   return {
     name: "goal_launch",
@@ -32,6 +42,7 @@ export function makeGoalLaunchTool(ctx: OpenClawPluginToolContext) {
       "Launch an explicit goal loop. Use this only when the user specifically asks for a goal task, Ralph-style autonomous loop, iterative loop, autonomous repair loop, or keep-going-until-checks-pass workflow. This is not the default session path.",
     parameters: Type.Object({
       goal: Type.String({ description: "End goal for the autonomous task" }),
+      report_path: Type.Optional(Type.String({ description: "Confirmed report/artifact output path, when the goal writes one. Must be under ~/.openclaw/repos/." })),
       verifier_commands: Type.Optional(
         Type.Array(
           Type.String({ description: "Shell command that must pass for the goal to be considered complete" }),
@@ -85,9 +96,24 @@ export function makeGoalLaunchTool(ctx: OpenClawPluginToolContext) {
         return { content: [{ type: "text", text: resolution.text }] };
       }
 
+      const reportPathGate = checkReportPathGate({
+        prompt: resolution.goal,
+        systemPrompt: resolution.systemPrompt,
+        reportPath: params.report_path,
+      });
+      if (reportPathGate.ok === false) {
+        return { content: [{ type: "text", text: reportPathGate.text }] };
+      }
+      const guardedGoal = appendConfirmedReportPathInstruction(resolution.goal, params.report_path);
+
+      if (hasRepoConfirmationCheck(sessionManager)
+        && !sessionManager.isCodexRepoTargetConfirmed(resolution.workdir)) {
+        return { content: [{ type: "text", text: formatUnconfirmedRepoPathBlock(resolution.workdir, resolution.harness) }] };
+      }
+
       try {
         const task = await goalController.launchTask({
-          goal: resolution.goal,
+          goal: guardedGoal,
           name: resolution.name,
           workdir: resolution.workdir,
           model: resolution.model,

@@ -24,6 +24,9 @@ Use `openclaw-code-agent` to run Claude Code, Codex, or experimental OpenCode se
 - Sessions are multi-turn. Continue existing work with `agent_respond` or `agent_launch(..., resume_session_id=...)`; do not start a fresh session for the same task.
 - Always set a short kebab-case `name` when you care about later follow-up.
 - Set `workdir` to the target repo.
+- Hard gate: if the target repo/path is missing, inferred only from memory/history, or outside the current agent workspace, stop and ask the user to confirm the exact repo path before launching, approving, or continuing mutable code-agent/goal-loop work.
+- Hard gate: if the task will write a report/artifact and the output path is missing or inferred, stop and ask for the exact report path before launch. Report/artifact paths must be under `~/.openclaw/repos/` unless the user explicitly confirms a different path and the harness supports that override.
+- When a report/artifact path is confirmed, pass it with `report_path` and include it verbatim in the child task; completion summaries should state the repo path and report/artifact path used, or say no report/artifact was written.
 - Use `permission_mode: "plan"` when the user wants a real review gate before implementation.
 - Use `permission_mode: "bypassPermissions"` only for autonomous execution.
 - Treat `harness: "opencode"` as experimental. Use it only when requested or configured and local `opencode >= 1.16.2` has provider auth ready.

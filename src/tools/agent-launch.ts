@@ -12,6 +12,7 @@ import {
   type AgentLaunchParams,
 } from "./agent-launch-resolution";
 import { resolveSessionTaskLifecycle } from "../session-task-lifecycle";
+import { appendConfirmedReportPathInstruction, checkReportPathGate } from "../hard-harness-gates";
 
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -124,6 +125,7 @@ export function makeAgentLaunchTool(ctx: OpenClawPluginToolContext) {
       "Launch a coding agent session in background to execute a development task. Sessions are multi-turn — they stay open for follow-up messages via agent_respond. Supports resuming previous sessions. Returns a session ID and name for tracking.",
     parameters: Type.Object({
       prompt: Type.String({ description: "The task prompt to execute" }),
+      report_path: Type.Optional(Type.String({ description: "Confirmed report/artifact output path, when the task writes one. Must be under ~/.openclaw/repos/." })),
       name: Type.Optional(
         Type.String({ description: "Short human-readable name for the session (kebab-case, e.g. 'fix-auth'). Auto-generated from prompt if omitted." }),
       ),
@@ -233,15 +235,24 @@ export function makeAgentLaunchTool(ctx: OpenClawPluginToolContext) {
             ? resumeAssessment.stableSessionId
             : undefined)
           : undefined;
-        if (harness === "codex"
-          && hasRequestCodexRepoConfirmationForLaunch(sessionManager)
+        const reportPathGate = checkReportPathGate({
+          prompt: params.prompt,
+          systemPrompt: params.system_prompt,
+          reportPath: params.report_path,
+        });
+        if (reportPathGate.ok === false) {
+          return { content: [{ type: "text", text: reportPathGate.text }] };
+        }
+        const guardedPrompt = appendConfirmedReportPathInstruction(params.prompt, params.report_path);
+
+        if (hasRequestCodexRepoConfirmationForLaunch(sessionManager)
           && !sessionManager.isCodexRepoTargetConfirmed(workdir)) {
           return {
             content: [{
               type: "text",
               text: sessionManager.requestCodexRepoConfirmationForLaunch({
                 route,
-                prompt: params.prompt,
+                prompt: guardedPrompt,
                 workdir,
                 name: params.name,
                 model: resolvedModel,
@@ -275,7 +286,7 @@ export function makeAgentLaunchTool(ctx: OpenClawPluginToolContext) {
                 type: "text",
                 text: sessionManager.requestRepoPolicyForLaunch({
                   route,
-                  prompt: params.prompt,
+                  prompt: guardedPrompt,
                   workdir,
                   name: params.name,
                   model: resolvedModel,
@@ -303,7 +314,7 @@ export function makeAgentLaunchTool(ctx: OpenClawPluginToolContext) {
         }
 
         const session = sessionManager.spawn({
-          prompt: params.prompt,
+          prompt: guardedPrompt,
           sessionIdOverride: launchSessionIdOverride,
           name: params.name,
           workdir,
@@ -335,7 +346,7 @@ export function makeAgentLaunchTool(ctx: OpenClawPluginToolContext) {
 
         const launchText = hasFormatLaunchResult(sessionManager)
           ? sessionManager.formatLaunchResult({
-              prompt: params.prompt,
+              prompt: guardedPrompt,
               workdir,
               harness,
               permissionMode: permissionMode ?? pluginConfig.permissionMode,
@@ -346,7 +357,7 @@ export function makeAgentLaunchTool(ctx: OpenClawPluginToolContext) {
               clearedPersistedCodexResume,
             }, session)
           : formatLaunchSummaryFromSession({
-              prompt: params.prompt,
+              prompt: guardedPrompt,
               workdir,
               harness,
               permissionMode: permissionMode ?? pluginConfig.permissionMode,
